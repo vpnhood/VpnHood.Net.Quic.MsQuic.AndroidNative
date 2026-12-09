@@ -2,10 +2,13 @@
 # VpnHood.Net.Quic.MsQuic.AndroidNative NuGet (native .so + Microsoft.Quic bindings)
 # and publishes it to nuget.org. Runs on every push to main; each push gets a new,
 # monotonically increasing version 9.0.<run-number>. Consumers pin the one they tested.
+# The Linux jobs below do the same for VpnHood.Net.Quic.MsQuic.LinuxNative (libmsquic.so.2 for
+# linux-x64, linux-arm64, linux-musl-x64 and linux-musl-arm64; see linux/README.md), with the same version.
 #
 # This is the ONLY workflow this fork should carry. The upstream microsoft/msquic
 # workflows were removed on purpose (they build/test upstream msquic, not this package).
-name: Build & Publish Android NuGet
+# Its file name is what nuget.org's Trusted Publishing policy names: renaming it breaks publishing.
+name: Build & Publish native NuGets
 
 on:
   push:
@@ -184,3 +187,202 @@ jobs:
         run: |
           echo "### Published ${PACKAGE_ID} ${{ steps.ver.outputs.version }} :rocket:" >> "$GITHUB_STEP_SUMMARY"
           echo "Consumers floating on \`9.0.*\` will pick it up after indexing." >> "$GITHUB_STEP_SUMMARY"
+
+  # Linux: libmsquic.so.2 per runtime, made by linux/build-linux.sh in the container of the runtime's system
+  # (ubuntu:18.04 for glibc 2.27, alpine:3.22 for musl), each architecture on a runner of its own, so nothing is
+  # emulated. The script checks what it makes and fails rather than ship a library that would let an app down quietly.
+  linux-build:
+    strategy:
+      matrix:
+        include:
+          - { rid: linux-x64, runner: ubuntu-24.04, image: "ubuntu:18.04" }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm, image: "ubuntu:18.04" }
+          - { rid: linux-musl-x64, runner: ubuntu-24.04, image: "alpine:3.22" }
+          - { rid: linux-musl-arm64, runner: ubuntu-24.04-arm, image: "alpine:3.22" }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # the only submodule the build needs
+      - name: OpenSSL's source
+        run: git submodule update --init --depth 1 submodules/openssl
+
+      - name: Build in ${{ matrix.image }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/src" "${{ matrix.image }}" sh /src/linux/build-linux.sh /src /src/linux-out
+
+      - name: Check the runtime
+        run: test -s "linux-out/${{ matrix.rid }}/libmsquic.so.2"
+
+      # .NET's own System.Net.Quic on the build, in the same container and on this architecture: a listener and a client
+      # over loopback, a 4 MB echo, and the library loaded from the program's folder (linux/quic-check/Program.cs)
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: linux/global.json
+
+      # from linux/, whose global.json names the SDK: the root's is msquic's own
+      - name: QUIC check
+        working-directory: linux
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          dotnet publish quic-check/quic-check.csproj -c Release -r "${{ matrix.rid }}" --self-contained \
+            -o "$GITHUB_WORKSPACE/quic-check-out"
+          cp "$GITHUB_WORKSPACE/linux-out/${{ matrix.rid }}/libmsquic.so.2" "$GITHUB_WORKSPACE/quic-check-out/"
+          docker run --rm -v "$GITHUB_WORKSPACE/quic-check-out:/check:ro" \
+            -v "$PWD/quic-check/distro-check.sh:/distro-check.sh:ro" "${{ matrix.image }}" sh /distro-check.sh
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: libmsquic-${{ matrix.rid }}
+          path: linux-out/${{ matrix.rid }}/libmsquic.so.2
+          if-no-files-found: error
+
+      # the checked program with the library beside it, for linux-distros
+      - name: Keep the QUIC check
+        uses: actions/upload-artifact@v7
+        with:
+          name: quic-check-${{ matrix.rid }}
+          path: quic-check-out
+          if-no-files-found: error
+          retention-days: 7
+
+  # The same QUIC check in the distributions the package is for, each in its own container, on the runtime's own
+  # architecture: the build's system is the oldest each runs on, and these are the ones people run. Publishing waits for
+  # every one of them.
+  linux-distros:
+    needs: linux-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+            images: >-
+              ubuntu:20.04 ubuntu:22.04 ubuntu:24.04 ubuntu:26.04 debian:12 debian:13 fedora:45 almalinux:8 almalinux:9
+              almalinux:10 amazonlinux:2023 opensuse/leap:15.6 opensuse/leap:16.0 archlinux:latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            images: >-
+              ubuntu:20.04 ubuntu:22.04 ubuntu:24.04 ubuntu:26.04 debian:12 debian:13 fedora:45 almalinux:8 almalinux:9
+              almalinux:10 amazonlinux:2023 opensuse/leap:15.6 opensuse/leap:16.0
+          - { rid: linux-musl-x64, runner: ubuntu-24.04, images: "alpine:3.21 alpine:3.23 alpine:3.24" }
+          - { rid: linux-musl-arm64, runner: ubuntu-24.04-arm, images: "alpine:3.21 alpine:3.23 alpine:3.24" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: linux/quic-check
+
+      - name: Download the QUIC check
+        uses: actions/download-artifact@v8
+        with:
+          name: quic-check-${{ matrix.rid }}
+          path: check
+
+      # an artifact keeps no file modes
+      - name: Run it in each distribution
+        env:
+          IMAGES: ${{ matrix.images }}
+        run: |
+          chmod +x check/quic-check
+          failed=
+          for image in $IMAGES; do
+            echo "::group::$image"
+            if ! timeout 600 docker run --rm -v "$PWD/check:/check:ro" \
+              -v "$PWD/linux/quic-check/distro-check.sh:/distro-check.sh:ro" "$image" sh /distro-check.sh; then
+              failed="$failed $image"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::The QUIC check failed in:$failed"
+            exit 1
+          fi
+          echo "### ${{ matrix.rid }}: the QUIC check passed in $IMAGES" >> "$GITHUB_STEP_SUMMARY"
+
+  linux-publish:
+    needs: [ linux-build, linux-distros ]
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE_ID: VpnHood.Net.Quic.MsQuic.LinuxNative
+      CSPROJ: linux/VpnHood.Net.Quic.MsQuic.LinuxNative/VpnHood.Net.Quic.MsQuic.LinuxNative.csproj
+      NATIVE_DIR: linux/VpnHood.Net.Quic.MsQuic.LinuxNative/native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compute version
+        id: ver
+        run: echo "version=9.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Download the four builds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: libmsquic-*
+          path: linux-artifacts
+
+      - name: Place them per runtime
+        run: |
+          set -euo pipefail
+          for rid in linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64; do
+            mkdir -p "$NATIVE_DIR/$rid"
+            cp "linux-artifacts/libmsquic-$rid/libmsquic.so.2" "$NATIVE_DIR/$rid/libmsquic.so.2"
+          done
+
+      # linux/global.json names the SDK: the root one is msquic's own
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: linux/global.json
+
+      - name: Pack NuGet
+        working-directory: linux
+        run: |
+          dotnet pack "$GITHUB_WORKSPACE/$CSPROJ" -c Release -o "$GITHUB_WORKSPACE/nupkg" \
+            -p:Version=${{ steps.ver.outputs.version }} \
+            -p:ContinuousIntegrationBuild=true
+
+      - name: Verify package contents (all runtimes embedded)
+        run: |
+          set -euo pipefail
+          pkg="./nupkg/${PACKAGE_ID}.${{ steps.ver.outputs.version }}.nupkg"
+          for rid in linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64; do
+            if ! unzip -Z1 "$pkg" | grep -qx "runtimes/$rid/native/libmsquic.so.2"; then
+              echo "::error::missing runtimes/$rid/native/libmsquic.so.2 in package"; exit 1
+            fi
+            echo "ok: runtimes/$rid/native/libmsquic.so.2"
+          done
+
+      # kept with the run: should nuget.org refuse the push, as it may for a package ID that does not exist yet, its
+      # first version can be uploaded by hand from here
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKAGE_ID }}.${{ steps.ver.outputs.version }}
+          path: nupkg/${{ env.PACKAGE_ID }}.${{ steps.ver.outputs.version }}.nupkg
+          if-no-files-found: error
+
+      # Trusted publishing, as the Android job: the same policy, as it names this workflow's file
+      - name: NuGet login (trusted publishing)
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: trudyhood
+
+      # from linux/, as the pack: its global.json names the SDK, where the root's is msquic's own
+      - name: Push to nuget.org
+        working-directory: linux
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "$GITHUB_WORKSPACE/nupkg/${PACKAGE_ID}.${{ steps.ver.outputs.version }}.nupkg" \
+            --source "https://api.nuget.org/v3/index.json" \
+            --api-key "$NUGET_API_KEY" --skip-duplicate
+
+      - name: Summary
+        run: echo "### Published ${PACKAGE_ID} ${{ steps.ver.outputs.version }} :rocket:" >> "$GITHUB_STEP_SUMMARY"

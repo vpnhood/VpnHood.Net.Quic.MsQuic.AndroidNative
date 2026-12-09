@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- ================================================================================================
+	     Native QUIC package for Linux: the prebuilt libmsquic.so.2 per runtime, with OpenSSL linked in,
+	     built by CI with linux/build-linux.sh. It has no managed code: .NET's System.Net.Quic loads the
+	     library from the app's folder, where a publish for one of these runtimes puts it.
+	     ================================================================================================ -->
+	<PropertyGroup>
+		<Description>Prebuilt MsQuic (libmsquic.so.2) for Linux, with OpenSSL linked in, for .NET's System.Net.Quic: linux-x64 and linux-arm64 (glibc 2.27 and later), linux-musl-x64 and linux-musl-arm64 (musl 1.2.5, OpenWrt 25.12). A publish for one of these runtimes puts it in the app's folder, where System.Net.Quic loads it. No managed code.</Description>
+		<TargetFramework>netstandard2.0</TargetFramework>
+		<!-- runtimes\ alone, which every target framework takes: no assembly and no dependencies -->
+		<IncludeBuildOutput>false</IncludeBuildOutput>
+		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+		<NoWarn>$(NoWarn);NU5128</NoWarn>
+		<!-- This repo (the msquic fork) uses Central Package Management; this project pins nothing of its
+		     own, so opt out to avoid CPM constraints leaking in. -->
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- What ships is Microsoft's MsQuic (MIT) and OpenSSL, linked into the native library
+		     (Apache-2.0); both texts are packed under licenses\. -->
+		<PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
+		<Company>OmegaHood LLC</Company>
+		<Copyright>© OmegaHood LLC. All rights reserved.</Copyright>
+		<PackageIcon>VpnHood.png</PackageIcon>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<PackageProjectUrl>https://github.com/vpnhood/VpnHood.Net.Quic.MsQuic.AndroidNative</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/vpnhood/VpnHood.Net.Quic.MsQuic.AndroidNative</RepositoryUrl>
+		<Version>9.0.0</Version>
+	</PropertyGroup>
+
+	<!-- The Android package's icon, this folder's README, which nuget.org shows, and the license texts
+	     of what the package ships. -->
+	<ItemGroup>
+		<None Include="..\..\android\VpnHood.Net.Quic.MsQuic.AndroidNative\VpnHood.png" Link="Resources\VpnHood.png">
+			<Pack>True</Pack>
+			<PackagePath></PackagePath>
+		</None>
+		<None Update="README.md">
+			<Pack>True</Pack>
+			<PackagePath></PackagePath>
+		</None>
+		<None Include="..\..\LICENSE" Link="Resources\LICENSE">
+			<Pack>True</Pack>
+			<PackagePath>licenses\</PackagePath>
+		</None>
+		<None Include="..\..\THIRD-PARTY-NOTICES" Link="Resources\THIRD-PARTY-NOTICES">
+			<Pack>True</Pack>
+			<PackagePath>licenses\</PackagePath>
+		</None>
+	</ItemGroup>
+
+	<!-- native\<runtime>\libmsquic.so.2: CI's four builds, or a local one (linux/README.md). They are not
+	     committed. -->
+	<ItemGroup>
+		<MsQuicRuntime Include="linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64" />
+		<None Include="native\linux-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-x64\native\" Visible="false" />
+		<None Include="native\linux-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-arm64\native\" Visible="false" />
+		<None Include="native\linux-musl-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-musl-x64\native\" Visible="false" />
+		<None Include="native\linux-musl-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-musl-arm64\native\" Visible="false" />
+	</ItemGroup>
+
+	<!-- A package with a runtime missing would leave its apps without QUIC, and nothing would say so -->
+	<Target Name="CheckMsQuicNative" BeforeTargets="BeforeBuild">
+		<Error Condition="!Exists('native\%(MsQuicRuntime.Identity)\libmsquic.so.2')"
+			   Text="native\%(MsQuicRuntime.Identity)\libmsquic.so.2 is missing: build it with linux/build-linux.sh (linux/README.md)." />
+	</Target>
+
+</Project>

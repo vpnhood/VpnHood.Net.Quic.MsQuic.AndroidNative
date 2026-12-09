@@ -391,3 +391,7 @@ APKBUILD
 msquic-packages/
 # Temporary folder for DeepTest results
 .deeptest/
+# The Linux build's trees and output (linux/build-linux.sh)
+/build-linux-*/
+/build-linux-*.configure.log
+/linux-out/

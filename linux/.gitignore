@@ -1,0 +1,6 @@
+# Built by build-linux.sh and CI - do not commit
+VpnHood.Net.Quic.MsQuic.LinuxNative/native/
+VpnHood.Net.Quic.MsQuic.LinuxNative/bin/
+VpnHood.Net.Quic.MsQuic.LinuxNative/obj/
+quic-check/bin/
+quic-check/obj/
