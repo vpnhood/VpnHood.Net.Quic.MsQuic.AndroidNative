@@ -58,11 +58,11 @@
 		</None>
 		<None Include="..\..\LICENSE" Link="Resources\LICENSE">
 			<Pack>True</Pack>
-			<PackagePath>licenses\</PackagePath>
+			<PackagePath>licenses/</PackagePath>
 		</None>
 		<None Include="..\..\THIRD-PARTY-NOTICES" Link="Resources\THIRD-PARTY-NOTICES">
 			<Pack>True</Pack>
-			<PackagePath>licenses\</PackagePath>
+			<PackagePath>licenses/</PackagePath>
 		</None>
 	</ItemGroup>
 

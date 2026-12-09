@@ -351,8 +351,10 @@ jobs:
         run: |
           set -euo pipefail
           pkg="./nupkg/${PACKAGE_ID}.${{ steps.ver.outputs.version }}.nupkg"
+          # the entries' exact names: a PackagePath written with backslashes packs here as "native//libmsquic.so.2"
+          entries=$(unzip -Z1 "$pkg")
           for rid in linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64; do
-            if ! unzip -Z1 "$pkg" | grep -qx "runtimes/$rid/native/libmsquic.so.2"; then
+            if ! grep -qx "runtimes/$rid/native/libmsquic.so.2" <<< "$entries"; then
               echo "::error::missing runtimes/$rid/native/libmsquic.so.2 in package"; exit 1
             fi
             echo "ok: runtimes/$rid/native/libmsquic.so.2"

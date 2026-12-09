@@ -42,11 +42,11 @@
 		</None>
 		<None Include="..\..\LICENSE" Link="Resources\LICENSE">
 			<Pack>True</Pack>
-			<PackagePath>licenses\</PackagePath>
+			<PackagePath>licenses/</PackagePath>
 		</None>
 		<None Include="..\..\THIRD-PARTY-NOTICES" Link="Resources\THIRD-PARTY-NOTICES">
 			<Pack>True</Pack>
-			<PackagePath>licenses\</PackagePath>
+			<PackagePath>licenses/</PackagePath>
 		</None>
 	</ItemGroup>
 
@@ -54,10 +54,10 @@
 	     committed. -->
 	<ItemGroup>
 		<MsQuicRuntime Include="linux-x64;linux-arm64;linux-musl-x64;linux-musl-arm64" />
-		<None Include="native\linux-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-x64\native\" Visible="false" />
-		<None Include="native\linux-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-arm64\native\" Visible="false" />
-		<None Include="native\linux-musl-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-musl-x64\native\" Visible="false" />
-		<None Include="native\linux-musl-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes\linux-musl-arm64\native\" Visible="false" />
+		<None Include="native\linux-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
+		<None Include="native\linux-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes/linux-arm64/native/" Visible="false" />
+		<None Include="native\linux-musl-x64\libmsquic.so.2" Pack="true" PackagePath="runtimes/linux-musl-x64/native/" Visible="false" />
+		<None Include="native\linux-musl-arm64\libmsquic.so.2" Pack="true" PackagePath="runtimes/linux-musl-arm64/native/" Visible="false" />
 	</ItemGroup>
 
 	<!-- A package with a runtime missing would leave its apps without QUIC, and nothing would say so -->
