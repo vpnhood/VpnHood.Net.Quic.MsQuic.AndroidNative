@@ -238,15 +238,33 @@ git merge upstream/main          # or a release tag, e.g. upstream/v2.6.0
 git submodule update --init --recursive
 ```
 
+For a security fix, merge up to the commit on `main` that holds the fixed release and no
+further, as `main` also takes work that no release has yet (2026-12-16: `8db3e6411` for
+2.6.5, before the range storage of #6391). Two commands show whether a commit holds it:
+
+```bash
+git cherry -v <commit> <fixed release> <previous release>            # "-": on main as it is; read each "+"
+git diff <fixed release> <commit> -- src/core src/platform src/inc   # only what main has beyond the release
+```
+
+No alert tells this fork of a fix, as Dependabot cannot match a library built here: watch
+[msquic's advisories](https://github.com/microsoft/msquic/security/advisories).
+
 Conflicts can only occur on the files listed in the "Key patches" section above
 (`CMakeLists.txt`, `submodules/CMakeLists.txt`, `submodules/fix_openssl_makefile.cmake`,
-`src/platform/CMakeLists.txt`, `src/platform/datapath_epoll.c`).
+`src/platform/CMakeLists.txt`, `src/platform/datapath_epoll.c`) and on upstream's
+`.github/workflows/`, which this fork deleted: `git rm` them again, all but `android-publish.yml`.
 The `android/` directory is never touched by upstream. After resolving any conflicts,
 verify the patch files under `submodules/patches/` still apply, then rebuild with `-Clean`.
 A merge can also break Android 7.0 without a conflict: check that `QUIC_DEFAULT_ECN_ENABLED`
 (`src/core/quicdef.h`) is still `FALSE`, since ECN puts the type of service on every send,
 and that the GSO probe still sets `UDP_GRO` before its send; then run `quic-test-android` on
 Android 7.0's emulator.
+
+Microsoft's own tests cover the merged tree, our datapath changes included. On Ubuntu 24.04,
+from a clone, build with `-DQUIC_BUILD_TEST=on`, then run `msquiccoretest`, `msquicplatformtest`
+and `msquictest`, the last two with `-PfxPath:<file>` (`scripts/install-test-certificates.ps1`
+makes the file) and `msquictest` with one test to a process, as `scripts/test.ps1` runs it.
 
 ---
 
